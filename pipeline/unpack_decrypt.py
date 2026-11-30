@@ -10,6 +10,8 @@ ASDF_DT = '=dziaq.'
 ASDF_DF = '|os=5v7!"-234'
 ASDF_TM = ASDF_DN*4 + (ASDF_DT + ASDF_DN + ASDF_DF)*5 + '!' + '#' + ASDF_DT*7 + ASDF_DF*2 + '*' + '&' + "'"
 
+data = None  # npk bytes, set in main()
+
 def unflip(s):
     b = bytearray(s)
     n = min(128, len(b))
@@ -18,7 +20,21 @@ def unflip(s):
     b.reverse()
     return bytes(b)
 
+def work(job):
+    name, off, zs, flags = job
+    blob = data[off:off+zs]
+    try:
+        if flags == 2:
+            body = lz4dec.decompress(blob)
+        else:
+            rt = rotormod.newrotor(ASDF_TM)
+            body = unflip(zlib.decompress(rt.decrypt(blob)))
+        return (name, body, None)
+    except Exception as ex:
+        return (name, None, '%s: %s' % (type(ex).__name__, str(ex)[:80]))
+
 def main():
+    global data
     apk = 'work/zzsz_trimmed.apk'
     out = 'out/decrypted'
     os.makedirs(out, exist_ok=True)
@@ -34,21 +50,8 @@ def main():
 
     jobs = [(names[i], ents[i][1], ents[i][2], ents[i][6]) for i in range(cnt)]
 
-    def work(job):
-        name, off, zs, flags = job
-        blob = data[off:off+zs]
-        try:
-            if flags == 2:
-                body = lz4dec.decompress(blob)
-            else:
-                rt = rotormod.newrotor(ASDF_TM)
-                body = unflip(zlib.decompress(rt.decrypt(blob)))
-            return (name, body, None)
-        except Exception as ex:
-            return (name, None, '%s: %s' % (type(ex).__name__, str(ex)[:80]))
-
     import multiprocessing
-    nw = max(1, min(4, os.cpu_count() or 1))
+    nw = max(1, min(8, os.cpu_count() or 1))
     t0 = time.time()
     if nw > 1:
         pool = multiprocessing.Pool(nw)
