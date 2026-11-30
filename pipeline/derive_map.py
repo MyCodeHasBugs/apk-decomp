@@ -11,7 +11,7 @@ GT = 'out/gtref'
 LIB = 'Python-2.7.3/Lib'
 PY273 = 'Python-2.7.3/python'
 HDR = b'\x03\xf3\x0d\x0a\x00\x00\x00\x00'
-TMP = '/tmp/_hdr_tmp.pyc'
+TMP = '/tmp/_hdr_%d.pyc' % os.getpid()
 
 def xload(path, raw=False):
     if raw:
