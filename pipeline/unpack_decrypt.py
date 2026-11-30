@@ -10,7 +10,11 @@ ASDF_DT = '=dziaq.'
 ASDF_DF = '|os=5v7!"-234'
 ASDF_TM = ASDF_DN*4 + (ASDF_DT + ASDF_DN + ASDF_DF)*5 + '!' + '#' + ASDF_DT*7 + ASDF_DF*2 + '*' + '&' + "'"
 
-data = None  # npk bytes, set in main()
+data = None  # npk bytes, injected into workers via Pool initializer
+
+def _init(d):
+    global data
+    data = d
 
 def unflip(s):
     b = bytearray(s)
@@ -34,7 +38,6 @@ def work(job):
         return (name, None, '%s: %s' % (type(ex).__name__, str(ex)[:80]))
 
 def main():
-    global data
     apk = 'work/zzsz_trimmed.apk'
     out = 'out/decrypted'
     os.makedirs(out, exist_ok=True)
@@ -53,12 +56,10 @@ def main():
     import multiprocessing
     nw = max(1, min(8, os.cpu_count() or 1))
     t0 = time.time()
-    if nw > 1:
-        pool = multiprocessing.Pool(nw)
-        results = pool.map(work, jobs, chunksize=16)
-        pool.close(); pool.join()
-    else:
-        results = [work(j) for j in jobs]
+    ctx = multiprocessing.get_context('forkserver')
+    pool = ctx.Pool(nw, initializer=_init, initargs=(data,))
+    results = pool.map(work, jobs, chunksize=16)
+    pool.close(); pool.join()
     ok = 0; fail = []
     for name, body, err in results:
         if body is None:
@@ -73,6 +74,8 @@ def main():
     print('decrypted %d/%d in %.1fs, failed %d' % (ok, len(jobs), time.time()-t0, len(fail)))
     for f in fail[:20]:
         print('  FAIL %s %s' % f)
+    if ok < cnt * 0.9:
+        raise SystemExit('decrypt success rate too low: %d/%d' % (ok, cnt))
     with open('out/unpack_report.txt', 'w') as fh:
         for f in fail:
             fh.write('%s\t%s\n' % f)
