@@ -1,0 +1,69 @@
+name: decomp
+
+on:
+  workflow_dispatch:
+
+jobs:
+  decomp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install deps
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q build-essential zlib1g-dev unzip
+          (python3 -m pip install --user uncompyle6 xdis 2>/dev/null || \
+           python3 -m pip install --user --break-system-packages uncompyle6 xdis) 2>&1 | tail -2
+          python3 -c "import uncompyle6, xdis; print('py deps OK')"
+
+      - name: Extract input
+        run: |
+          mkdir -p work out
+          cp input/zzsz_trimmed.apk work/
+
+      - name: Jadx decompile (dex -> java)
+        run: |
+          curl -sL -o jadx.zip https://github.com/skylot/jadx/releases/download/v1.5.2/jadx-1.5.2.zip
+          unzip -q jadx.zip -d jadx
+          ./jadx/bin/jadx -j $(nproc) -d out/jadx_src work/zzsz_trimmed.apk > jadx.log 2>&1 || true
+          echo "java files: $(find out/jadx_src/sources -name '*.java' | wc -l)"
+
+      - name: Build CPython 2.7.3
+        run: |
+          curl -sL -o py.tgz https://www.python.org/ftp/python/2.7.3/Python-2.7.3.tgz
+          tar xzf py.tgz
+          cd Python-2.7.3
+          ./configure -q > /dev/null 2>&1
+          make -j$(nproc) -s > /dev/null 2>&1
+          ./python -V
+
+      - name: Run pipeline (npk decrypt -> opcode map -> decompile)
+        run: |
+          python3 pipeline/run_all.py 2>&1 | tail -60
+
+      - name: Collect results
+        if: always()
+        run: |
+          cd out
+          [ -d py_src ]      && tar czf ../py_src.tar.gz py_src
+          [ -d jadx_src ]    && tar czf ../jadx_src.tar.gz jadx_src
+          [ -d decrypted ]   && tar czf ../decrypted.tar.gz decrypted
+          [ -d pyc ]         && tar czf ../pyc.tar.gz pyc
+          cd ..
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: decomp-results
+          path: |
+            py_src.tar.gz
+            jadx_src.tar.gz
+            decrypted.tar.gz
+            pyc.tar.gz
+            out/report.txt
+            out/opmap_final.json
+          if-no-files-found: warn
+          compression-level: 0
