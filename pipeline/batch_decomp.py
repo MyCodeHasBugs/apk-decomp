@@ -9,7 +9,7 @@ DEC = 'out/decrypted'
 PYC_OUT = 'out/pyc'
 PY_OUT = 'out/py_src'
 HDR = b'\x03\xf3\x0d\x0a\x00\x00\x00\x00'
-TMP = '/tmp/_hdr_tmp.pyc'
+TMP = '/tmp/_hdr_%d.pyc' % os.getpid()
 INV = {int(k): v for k, v in json.load(open('out/opmap_final.json')).items()}
 
 def xload_body(body):
