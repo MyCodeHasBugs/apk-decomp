@@ -35,10 +35,10 @@ jobs:
           curl -sL -o py.tgz https://www.python.org/ftp/python/2.7.3/Python-2.7.3.tgz
           tar xzf py.tgz
           cd Python-2.7.3
-          CFLAGS="-fcommon -Wno-implicit-function-declaration -Wno-error=implicit-function-declaration" ./configure > configure.log 2>&1 || { tail -30 configure.log; exit 1; }
+          export CFLAGS="-std=gnu11 -fcommon -Wno-implicit-function-declaration -Wno-error=implicit-function-declaration -Wno-implicit-int -Wno-error=implicit-int -Wno-incompatible-pointer-types -Wno-error=incompatible-pointer-types -Wno-int-conversion -Wno-error=int-conversion"
+          ./configure > configure.log 2>&1 || { tail -30 configure.log; exit 1; }
           make -j$(nproc) -s > make.log 2>&1 || { tail -40 make.log; exit 1; }
           ./python -V
-
       - name: Run pipeline (npk decrypt -> opcode map -> decompile)
         run: |
           python3 pipeline/run_all.py 2>&1 | tail -60
