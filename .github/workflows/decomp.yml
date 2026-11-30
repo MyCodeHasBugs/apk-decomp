@@ -10,12 +10,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Install deps
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q build-essential zlib1g-dev unzip
-          (python3 -m pip install --user uncompyle6 xdis 2>/dev/null || \
-           python3 -m pip install --user --break-system-packages uncompyle6 xdis) 2>&1 | tail -2
+          python3 -m pip install -q uncompyle6 xdis
           python3 -c "import uncompyle6, xdis; print('py deps OK')"
 
       - name: Extract input
@@ -39,9 +42,11 @@ jobs:
           ./configure > configure.log 2>&1 || { tail -30 configure.log; exit 1; }
           make -j$(nproc) -s > make.log 2>&1 || { tail -40 make.log; exit 1; }
           ./python -V
+
       - name: Run pipeline (npk decrypt -> opcode map -> decompile)
         run: |
-          python3 pipeline/run_all.py 2>&1 | tail -60
+          python3 pipeline/run_all.py > pipeline.log 2>&1 || { echo 'PIPELINE FAILED:'; tail -80 pipeline.log; exit 1; }
+          tail -40 pipeline.log
 
       - name: Collect results
         if: always()
@@ -65,6 +70,7 @@ jobs:
             pyc.tar.gz
             out/report.txt
             out/opmap_final.json
+            out/unpack_report.txt
           if-no-files-found: warn
           compression-level: 0
           overwrite: true
