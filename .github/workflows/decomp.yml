@@ -35,8 +35,8 @@ jobs:
           curl -sL -o py.tgz https://www.python.org/ftp/python/2.7.3/Python-2.7.3.tgz
           tar xzf py.tgz
           cd Python-2.7.3
-          ./configure -q > /dev/null 2>&1
-          make -j$(nproc) -s > /dev/null 2>&1
+          CFLAGS="-fcommon -Wno-implicit-function-declaration -Wno-error=implicit-function-declaration" ./configure > configure.log 2>&1 || { tail -30 configure.log; exit 1; }
+          make -j$(nproc) -s > make.log 2>&1 || { tail -40 make.log; exit 1; }
           ./python -V
 
       - name: Run pipeline (npk decrypt -> opcode map -> decompile)
@@ -47,11 +47,11 @@ jobs:
         if: always()
         run: |
           cd out
-          [ -d py_src ]      && tar czf ../py_src.tar.gz py_src
-          [ -d jadx_src ]    && tar czf ../jadx_src.tar.gz jadx_src
-          [ -d decrypted ]   && tar czf ../decrypted.tar.gz decrypted
-          [ -d pyc ]         && tar czf ../pyc.tar.gz pyc
-          cd ..
+          if [ -d py_src ]; then tar czf ../py_src.tar.gz py_src; fi
+          if [ -d jadx_src ]; then tar czf ../jadx_src.tar.gz jadx_src; fi
+          if [ -d decrypted ]; then tar czf ../decrypted.tar.gz decrypted; fi
+          if [ -d pyc ]; then tar czf ../pyc.tar.gz pyc; fi
+          ls -la ..
 
       - name: Upload artifacts
         if: always()
@@ -67,3 +67,4 @@ jobs:
             out/opmap_final.json
           if-no-files-found: warn
           compression-level: 0
+          overwrite: true
