@@ -9,7 +9,7 @@ steps = [
 ]
 for name, script in steps:
     print('=' * 20, name, '=' * 20, flush=True)
-    r = subprocess.call([sys.executable, script])
+    r = subprocess.call([sys.executable, '-u', script])
     if r != 0:
         print('STEP FAILED:', name, 'exit', r)
         sys.exit(r)
