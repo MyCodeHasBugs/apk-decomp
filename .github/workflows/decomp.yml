@@ -2,9 +2,39 @@ name: decomp
 
 on:
   workflow_dispatch:
+    inputs:
+      run_jadx:
+        description: 'run jadx (skip if java sources already obtained)'
+        type: boolean
+        default: false
 
 jobs:
-  decomp:
+  jadx:
+    runs-on: ubuntu-latest
+    if: ${{ inputs.run_jadx }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: jadx
+          key: jadx-1.5.2
+      - name: Jadx decompile
+        run: |
+          mkdir -p out
+          if [ -x jadx/bin/jadx ]; then echo 'jadx cached'; else
+            curl -sL -o jadx.zip https://github.com/skylot/jadx/releases/download/v1.5.2/jadx-1.5.2.zip
+            unzip -q jadx.zip -d jadx
+          fi
+          ./jadx/bin/jadx -j $(nproc) -d out/jadx_src input/zzsz_trimmed.apk > jadx.log 2>&1 || true
+          echo "java files: $(find out/jadx_src/sources -name '*.java' | wc -l)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jadx-src
+          path: out/jadx_src.tar.gz
+          if-no-files-found: warn
+
+  pipeline:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -13,6 +43,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
 
       - name: Install deps
         run: |
@@ -26,15 +57,17 @@ jobs:
           mkdir -p work out
           cp input/zzsz_trimmed.apk work/
 
-      - name: Jadx decompile (dex -> java)
-        run: |
-          curl -sL -o jadx.zip https://github.com/skylot/jadx/releases/download/v1.5.2/jadx-1.5.2.zip
-          unzip -q jadx.zip -d jadx
-          ./jadx/bin/jadx -j $(nproc) -d out/jadx_src work/zzsz_trimmed.apk > jadx.log 2>&1 || true
-          echo "java files: $(find out/jadx_src/sources -name '*.java' | wc -l)"
+      - name: Restore CPython 2.7.3 build
+        uses: actions/cache@v4
+        with:
+          path: Python-2.7.3
+          key: py273-gcc-${{ runner.os }}-v2
 
-      - name: Build CPython 2.7.3
+      - name: Build CPython 2.7.3 (cached)
         run: |
+          if [ -x Python-2.7.3/python ] && Python-2.7.3/python -c 'import marshal' 2>/dev/null; then
+            echo 'cached build OK'; Python-2.7.3/python -V; exit 0
+          fi
           curl -sL -o py.tgz https://www.python.org/ftp/python/2.7.3/Python-2.7.3.tgz
           tar xzf py.tgz
           cd Python-2.7.3
@@ -43,7 +76,7 @@ jobs:
           make -j$(nproc) -s > make.log 2>&1 || { tail -40 make.log; exit 1; }
           ./python -V
 
-      - name: Run pipeline (npk decrypt -> opcode map -> decompile)
+      - name: Run pipeline (npk decrypt -> opcode map -> decompile -> rescue)
         run: |
           python3 pipeline/run_all.py > pipeline.log 2>&1 || { echo 'PIPELINE FAILED:'; tail -80 pipeline.log; exit 1; }
           tail -40 pipeline.log
@@ -53,7 +86,6 @@ jobs:
         run: |
           cd out
           if [ -d py_src ]; then tar czf ../py_src.tar.gz py_src; fi
-          if [ -d jadx_src ]; then tar czf ../jadx_src.tar.gz jadx_src; fi
           if [ -d decrypted ]; then tar czf ../decrypted.tar.gz decrypted; fi
           if [ -d pyc ]; then tar czf ../pyc.tar.gz pyc; fi
           ls -la ..
@@ -62,14 +94,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: decomp-results
+          name: pipeline-results
           path: |
             py_src.tar.gz
-            jadx_src.tar.gz
             decrypted.tar.gz
             pyc.tar.gz
             out/report.txt
             out/opmap_final.json
+            out/opmap_tableB.json
             out/unpack_report.txt
           if-no-files-found: warn
           compression-level: 0
