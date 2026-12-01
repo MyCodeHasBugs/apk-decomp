@@ -49,7 +49,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q build-essential zlib1g-dev unzip
-          python3 -m pip install -q uncompyle6 xdis
+          python3 -m pip install -q --break-system-packages uncompyle6 xdis
           python3 -c "import uncompyle6, xdis; print('py deps OK')"
 
       - name: Restore out/ cache
