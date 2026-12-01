@@ -52,6 +52,14 @@ jobs:
           python3 -m pip install -q uncompyle6 xdis
           python3 -c "import uncompyle6, xdis; print('py deps OK')"
 
+      - name: Restore out/ cache
+        uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: out-run-${{ github.run_id }}
+          restore-keys: |
+            out-run-
+
       - name: Extract input
         run: |
           mkdir -p work out
@@ -89,6 +97,13 @@ jobs:
           if [ -d decrypted ]; then tar czf ../decrypted.tar.gz decrypted; fi
           if [ -d pyc ]; then tar czf ../pyc.tar.gz pyc; fi
           ls -la ..
+
+      - name: Save out/ cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: out
+          key: out-run-${{ github.run_id }}
 
       - name: Upload artifacts
         if: always()
