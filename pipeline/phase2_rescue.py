@@ -1,6 +1,6 @@
 ﻿# -*- coding: utf-8 -*-
 # Phase 2: rescue files that failed in batch_decomp.
-import sys, json, struct, os, subprocess
+import sys, json, struct, os, subprocess, resource, functools
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from xdis import load_module
 from xdis.opcodes import opcode_27 as opc
@@ -45,7 +45,7 @@ for line in open('out/report.txt'):
     parts = line.rstrip('\n').split('\t')
     if parts and parts[0]:
         fails.append(parts[0])
-print('rescue targets: %d' % len(fails))
+print('rescue targets: %d' % len(fails), flush=True)
 
 # ---------- step 1: canonicalize files xdis cannot parse ----------
 canon = 0
@@ -58,17 +58,20 @@ for rel in fails:
         pass
     open('/tmp/canon_in.bin', 'wb').write(open(p, 'rb').read())
     try:
+        def _limit_mem():
+            resource.setrlimit(resource.RLIMIT_AS, (2 * 1024**3, 2 * 1024**3))
         subprocess.check_call([PY273, '-c',
             "import marshal;"
             "d=marshal.loads(open('/tmp/canon_in.bin','rb').read());"
             "open('/tmp/canon_out.bin','wb').write(marshal.dumps(d))"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            preexec_fn=_limit_mem)
         open(p, 'wb').write(open('/tmp/canon_out.bin', 'rb').read())
         canon += 1
-        print('  canonicalized: %s' % rel)
+        print('  canonicalized: %s' % rel, flush=True)
     except Exception as ex:
         print('  canonicalize FAILED %s: %s' % (rel, str(ex)[:70]))
-print('canonicalized: %d' % canon)
+print('canonicalized: %d' % canon, flush=True)
 
 # ---------- step 2: derive table B from failing files that have Lib sources ----------
 Bcnt = {}
@@ -109,7 +112,7 @@ for (sh, std), n in Bcnt.items():
     if sh not in B or n > B[sh][1]:
         B[sh] = (std, n)
 B = {sh: v[0] for sh, v in B.items()}
-print('anchors: %d, table B entries: %d' % (anchors, len(B)))
+print('anchors: %d, table B entries: %d' % (anchors, len(B)), flush=True)
 
 # ---------- constraint helpers ----------
 def arg_ok(s, code, c, co):
@@ -221,7 +224,7 @@ for rel in fails:
             codes = collect(xload_body(open(os.path.join(DEC, rel), 'rb').read()), [])
             if all(walk_complete(co, M) for co in codes):
                 if attempt(rel, M):
-                    print('  rescued [%s]: %s' % (tag, rel))
+                    print('  rescued [%s]: %s' % (tag, rel), flush=True)
                     rescued.append(rel); done = True; break
         except Exception:
             continue
@@ -230,7 +233,7 @@ for rel in fails:
     if sol is not None:
         try:
             if attempt(rel, sol):
-                print('  rescued [solved]: %s' % rel)
+                print('  rescued [solved]: %s' % rel, flush=True)
                 rescued.append(rel)
                 for k, v in sol.items():
                     if k not in A or A[k] != v:
@@ -239,9 +242,9 @@ for rel in fails:
         except Exception:
             pass
     still.append(rel)
-    print('  still failing: %s' % rel)
+    print('  still failing: %s' % rel, flush=True)
 
-print('RESCUE RESULT: rescued=%d still=%d' % (len(rescued), len(still)))
+print('RESCUE RESULT: rescued=%d still=%d' % (len(rescued), len(still)), flush=True)
 # rewrite report with what remains
 with open('out/report.txt', 'w') as fh:
     for rel in still:
