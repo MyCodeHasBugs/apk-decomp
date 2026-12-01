@@ -1,6 +1,6 @@
 ﻿# -*- coding: utf-8 -*-
 # Phase 2: rescue files that failed in batch_decomp.
-import sys, json, struct, os, subprocess, resource, functools
+import sys, json, struct, os, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from xdis import load_module
 from xdis.opcodes import opcode_27 as opc
@@ -45,7 +45,7 @@ for line in open('out/report.txt'):
     parts = line.rstrip('\n').split('\t')
     if parts and parts[0]:
         fails.append(parts[0])
-print('rescue targets: %d' % len(fails), flush=True)
+print('rescue targets: %d' % len(fails))
 
 # ---------- step 1: canonicalize files xdis cannot parse ----------
 canon = 0
@@ -58,20 +58,17 @@ for rel in fails:
         pass
     open('/tmp/canon_in.bin', 'wb').write(open(p, 'rb').read())
     try:
-        def _limit_mem():
-            resource.setrlimit(resource.RLIMIT_AS, (2 * 1024**3, 2 * 1024**3))
         subprocess.check_call([PY273, '-c',
             "import marshal;"
             "d=marshal.loads(open('/tmp/canon_in.bin','rb').read());"
             "open('/tmp/canon_out.bin','wb').write(marshal.dumps(d))"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            preexec_fn=_limit_mem)
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         open(p, 'wb').write(open('/tmp/canon_out.bin', 'rb').read())
         canon += 1
-        print('  canonicalized: %s' % rel, flush=True)
+        print('  canonicalized: %s' % rel)
     except Exception as ex:
         print('  canonicalize FAILED %s: %s' % (rel, str(ex)[:70]))
-print('canonicalized: %d' % canon, flush=True)
+print('canonicalized: %d' % canon)
 
 # ---------- step 2: derive table B from failing files that have Lib sources ----------
 Bcnt = {}
@@ -112,7 +109,7 @@ for (sh, std), n in Bcnt.items():
     if sh not in B or n > B[sh][1]:
         B[sh] = (std, n)
 B = {sh: v[0] for sh, v in B.items()}
-print('anchors: %d, table B entries: %d' % (anchors, len(B)), flush=True)
+print('anchors: %d, table B entries: %d' % (anchors, len(B)))
 
 # ---------- constraint helpers ----------
 def arg_ok(s, code, c, co):
@@ -180,19 +177,26 @@ def walk_try(co, M, budget, sols):
     rec(0, M)
 
 def solve(rel, start_map):
-    m = xload_body(open(os.path.join(DEC, rel), 'rb').read())
-    codes = collect(m, [])
-    budget = [200000]
-    sols = [dict(start_map)]
-    for co in codes:
-        newsols = []
-        for M in sols:
-            walk_try(co, M, budget, newsols)
-            if len(newsols) >= 4: break
-        sols = newsols[:4]
-        if not sols:
-            return None
-    return sols[0]
+    try:
+        m = xload_body(open(os.path.join(DEC, rel), 'rb').read())
+        codes = collect(m, [])
+        budget = [200000]
+        sols = [dict(start_map)]
+        for co in codes:
+            newsols = []
+            for M in sols:
+                try:
+                    walk_try(co, M, budget, newsols)
+                except RecursionError:
+                    print('  [solver] recursion limit in %s' % rel, flush=True)
+                    return None
+            sols = newsols[:4]
+            if not sols:
+                return None
+        return sols[0]
+    except Exception as ex:
+        print('  [solver] error %s: %s' % (rel, str(ex)[:80]), flush=True)
+        return None
 
 # ---------- step 3: rescue loop ----------
 from uncompyle6.main import decompile_file
@@ -224,7 +228,7 @@ for rel in fails:
             codes = collect(xload_body(open(os.path.join(DEC, rel), 'rb').read()), [])
             if all(walk_complete(co, M) for co in codes):
                 if attempt(rel, M):
-                    print('  rescued [%s]: %s' % (tag, rel), flush=True)
+                    print('  rescued [%s]: %s' % (tag, rel))
                     rescued.append(rel); done = True; break
         except Exception:
             continue
@@ -233,7 +237,7 @@ for rel in fails:
     if sol is not None:
         try:
             if attempt(rel, sol):
-                print('  rescued [solved]: %s' % rel, flush=True)
+                print('  rescued [solved]: %s' % rel)
                 rescued.append(rel)
                 for k, v in sol.items():
                     if k not in A or A[k] != v:
@@ -242,9 +246,9 @@ for rel in fails:
         except Exception:
             pass
     still.append(rel)
-    print('  still failing: %s' % rel, flush=True)
+    print('  still failing: %s' % rel)
 
-print('RESCUE RESULT: rescued=%d still=%d' % (len(rescued), len(still)), flush=True)
+print('RESCUE RESULT: rescued=%d still=%d' % (len(rescued), len(still)))
 # rewrite report with what remains
 with open('out/report.txt', 'w') as fh:
     for rel in still:
