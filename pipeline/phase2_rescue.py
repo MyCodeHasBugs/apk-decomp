@@ -43,7 +43,7 @@ def collect(m, acc):
 fails = []
 for line in open('out/report.txt'):
     parts = line.rstrip('\n').split('\t')
-    if parts and parts[0]:
+    if parts and parts[0].endswith('.nxs'):
         fails.append(parts[0])
 print('rescue targets: %d' % len(fails))
 
@@ -52,11 +52,17 @@ canon = 0
 for rel in fails:
     p = os.path.join(DEC, rel)
     try:
+        if not os.path.exists(p):
+            continue
         xload_body(open(p, 'rb').read())
         continue
     except Exception:
         pass
-    open('/tmp/canon_in.bin', 'wb').write(open(p, 'rb').read())
+    try:
+        open('/tmp/canon_in.bin', 'wb').write(open(p, 'rb').read())
+    except Exception as ex:
+        print('  canonicalize FAILED %s: %s' % (rel, str(ex)[:70]), flush=True)
+        continue
     try:
         subprocess.check_call([PY273, '-c',
             "import marshal;"
@@ -177,26 +183,19 @@ def walk_try(co, M, budget, sols):
     rec(0, M)
 
 def solve(rel, start_map):
-    try:
-        m = xload_body(open(os.path.join(DEC, rel), 'rb').read())
-        codes = collect(m, [])
-        budget = [200000]
-        sols = [dict(start_map)]
-        for co in codes:
-            newsols = []
-            for M in sols:
-                try:
-                    walk_try(co, M, budget, newsols)
-                except RecursionError:
-                    print('  [solver] recursion limit in %s' % rel, flush=True)
-                    return None
-            sols = newsols[:4]
-            if not sols:
-                return None
-        return sols[0]
-    except Exception as ex:
-        print('  [solver] error %s: %s' % (rel, str(ex)[:80]), flush=True)
-        return None
+    m = xload_body(open(os.path.join(DEC, rel), 'rb').read())
+    codes = collect(m, [])
+    budget = [200000]
+    sols = [dict(start_map)]
+    for co in codes:
+        newsols = []
+        for M in sols:
+            walk_try(co, M, budget, newsols)
+            if len(newsols) >= 4: break
+        sols = newsols[:4]
+        if not sols:
+            return None
+    return sols[0]
 
 # ---------- step 3: rescue loop ----------
 from uncompyle6.main import decompile_file
