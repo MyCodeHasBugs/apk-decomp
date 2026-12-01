@@ -10,7 +10,7 @@ on:
 
 jobs:
   jadx:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: ${{ inputs.run_jadx }}
     timeout-minutes: 120
     steps:
@@ -35,7 +35,7 @@ jobs:
           if-no-files-found: warn
 
   pipeline:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
