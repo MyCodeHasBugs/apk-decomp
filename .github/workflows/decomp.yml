@@ -111,6 +111,7 @@ jobs:
             pyc.tar.gz
             out/report.txt
             out/opmap_final.json
+            pipeline.log
             out/opmap_tableB.json
             out/unpack_report.txt
           if-no-files-found: warn
