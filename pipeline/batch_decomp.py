@@ -9,7 +9,7 @@ DEC = 'out/decrypted'
 PYC_OUT = 'out/pyc'
 PY_OUT = 'out/py_src'
 HDR = b'\x03\xf3\x0d\x0a\x00\x00\x00\x00'
-TMP = '/tmp/_hdr_%d.pyc' % os.getpid()
+TMP = '/tmp/_hdr_tmp.pyc'
 INV = {int(k): v for k, v in json.load(open('out/opmap_final.json')).items()}
 
 def xload_body(body):
@@ -75,10 +75,12 @@ class MW(object):
         self.lng(c.co_firstlineno); self.obj(c.co_lnotab)
 
 def work(rel):
-    body = open(os.path.join(DEC, rel), 'rb').read()
     relpy = rel[:-4] + '.py'
     pycpath = os.path.join(PYC_OUT, relpy + 'c')
     pypath = os.path.join(PY_OUT, relpy)
+    if os.path.exists(pypath) and os.path.getsize(pypath) > 50:
+        return (rel, 'ok', 'cached')
+    body = open(os.path.join(DEC, rel), 'rb').read()
     try:
         os.makedirs(os.path.dirname(pycpath), exist_ok=True)
         m = xload_body(body)
