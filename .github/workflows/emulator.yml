@@ -1,0 +1,71 @@
+name: emulator-run
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 'minutes to keep the game running'
+        type: string
+        default: '6'
+
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q zipalign apksigner
+          sudo chmod 666 /dev/kvm || true
+          ls -la /dev/kvm || true
+
+      - name: Download runnable APK (release asset)
+        run: |
+          curl -sL -o game.apk \
+            "https://github.com/${{ github.repository }}/releases/download/runnable/game_runnable.apk"
+          ls -la game.apk
+
+      - name: Sign APK
+        run: |
+          keytool -genkeypair -keystore ks.ks -alias a -storepass pass123 \
+            -keypass pass123 -dname "CN=t" -keyalg RSA -validity 10000
+          zipalign -f 4096 game.apk game_al.apk
+          apksigner sign --ks ks.ks --ks-pass pass:pass123 game_al.apk
+          apksigner verify game_al.apk && echo SIGNED
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 4096M
+          disk-size: 8G
+          script: |
+            echo "== install =="
+            adb install -r game_al.apk
+            echo "== launch =="
+            adb shell monkey -p com.Project.Astracraft -c android.intent.category.LAUNCHER 1 || true
+            MIN=$(( ${{ inputs.minutes }} * 6 ))
+            for i in $(seq 1 $MIN); do
+              sleep 10
+              echo "--- t=$($i*10)s ---"
+              adb shell ss -tn 2>/dev/null | grep ESTAB || true
+            done
+            echo "== capture =="
+            adb logcat -d > cap_logcat.log || true
+            adb shell "ls -laR /sdcard/Android/data/com.Project.Astracraft/files/" > cap_doc_tree.txt 2>&1 || true
+            adb shell "ss -tn" > cap_ss_final.txt 2>&1 || true
+            adb pull /sdcard/Android/data/com.Project.Astracraft/files cap_files_pull || true
+            adb exec-out screencap -p > cap_screen.png || true
+            tar czf capture.tar.gz cap_logcat.log cap_doc_tree.txt cap_ss_final.txt cap_files_pull cap_screen.png 2>/dev/null || true
+            ls -la capture.tar.gz || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-capture
+          path: capture.tar.gz
+          if-no-files-found: warn
