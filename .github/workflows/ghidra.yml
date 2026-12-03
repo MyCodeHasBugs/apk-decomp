@@ -1,0 +1,47 @@
+name: ghidra-ghidra-analysis
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ghidra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install JDK + Ghidra
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q openjdk-21-jdk-headless wget unzip
+          URL=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+            https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/latest \
+            | grep browser_download_url | grep -E 'ghidra_.*_PUBLIC_.*\.zip' | cut -d'"' -f4 | head -1)
+          if [ -z "$URL" ]; then
+            URL="https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_11.3.2_build/ghidra_11.3.2_PUBLIC_20250415.zip"
+          fi
+          echo "ghidra: $URL"
+          wget -q -O ghidra.zip "$URL"
+          unzip -q ghidra.zip
+          mv ghidra_*_PUBLIC /opt/ghidra
+          /opt/ghidra/support/analyzeHeadless 2>&1 | head -3
+
+      - name: Ghidra headless analysis (libclient.so)
+        run: |
+          /opt/ghidra/support/analyzeHeadless /tmp/gproj libclient \
+            -import input/libclient.so \
+            -scriptPath scripts \
+            -postScript network_hunt.py \
+            -analysisTimeoutPerFile 3000 2>&1 | tail -40
+
+      - name: Collect output
+        run: |
+          ls -la
+          find /tmp -name 'network_funcs.c' -exec cp {} . \; 2>/dev/null || true
+          head -20 network_funcs.c || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: network-decomp
+          path: network_funcs.c
+          if-no-files-found: warn
